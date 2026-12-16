@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Plan exterior finishes, quantities and renovation costs in one clear workspace." />
+  <title>Facade Planner</title>
+  <link rel="stylesheet" href="styles.css?v=7" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Project navigation">
+      <a class="brand" href="#" aria-label="Facade Planner home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M5 25V12.5L16 5l11 7.5V25H5Z"/><path d="M11 25v-8h10v8"/></svg>
+        </span>
+        <span>Facade<br><strong>Planner</strong></span>
+      </a>
+
+      <nav class="steps" aria-label="Project steps">
+        <button class="step is-active" data-step="1"><span>1</span><span><small>Start here</small>Property photo</span></button>
+        <button class="step" data-step="2"><span>2</span><span><small>Review</small>Surface map</span></button>
+        <button class="step" data-step="3"><span>3</span><span><small>Style</small>Materials</span></button>
+        <button class="step" data-step="4"><span>4</span><span><small>Compare</small>Design preview</span></button>
+        <button class="step" data-step="5"><span>5</span><span><small>Plan</small>Estimate</span></button>
+      </nav>
+
+      <div class="sidebar-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.4c0 4.7 3.2 8.2 7.5 9.6 4.3-1.4 7.5-4.9 7.5-9.6V6L12 3Z"/><path d="m9.4 12 1.7 1.7 3.8-4"/></svg>
+        <p id="privacyNote"><strong>Your project stays on this computer.</strong><br>Photos are processed by the private localhost service and are not uploaded.</p>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <input class="project-name" id="projectName" aria-label="Project name" maxlength="60" autocomplete="off" />
+          <h1 id="pageTitle">Add your property photo</h1>
+        </div>
+        <div class="top-actions">
+          <span class="save-state" id="saveState" role="status"><span></span><b>Nothing to save yet</b></span>
+          <button class="secondary-button" id="projectsButton">Projects</button>
+          <button class="icon-button" id="helpButton" aria-label="Open project guidance">?</button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <div class="panel is-active" id="panel-1">
+          <div class="intro-copy">
+            <p class="section-kicker">Project setup</p>
+            <h2>Add every useful view of the property.</h2>
+            <p>Upload front, side and detail photos one at a time or together. Each view gets its own editable surface map and material preview.</p>
+          </div>
+
+          <div class="upload-grid">
+            <label class="drop-zone" id="dropZone">
+              <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+              <span class="upload-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+              </span>
+              <strong>Add property photos</strong>
+              <span>Drop several images or keep adding them one by one</span>
+              <em>JPG, PNG or WebP · maximum 12 MB each</em>
+            </label>
+
+            <div class="photo-tips">
+              <p class="card-label">For a useful estimate</p>
+              <div class="tip"><span>01</span><p><strong>Capture the full frontage</strong>Keep roof edges and the ground line in frame.</p></div>
+              <div class="tip"><span>02</span><p><strong>Shoot in even daylight</strong>Avoid deep shadows or strong night lighting.</p></div>
+              <div class="tip"><span>03</span><p><strong>Stand as square as possible</strong>This improves the proportion of visible surfaces.</p></div>
+            </div>
+          </div>
+
+          <div class="sample-row">
+            <img src="assets/house-before.png" alt="Sample two-storey house exterior" />
+            <div><small>No photo ready?</small><strong>Explore the workspace with a sample property</strong></div>
+            <button class="text-button" id="useSample">Use sample</button>
+          </div>
+          <div class="photo-queue" id="photoQueue" hidden>
+            <div class="queue-heading"><div><p class="card-label">Project photos</p><strong id="photoCount">0 views added</strong></div><label for="photoInput" class="secondary-button">+ Add another view</label></div>
+            <div class="photo-cards" id="photoCards"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-2">
+          <div class="two-column map-layout">
+            <div>
+              <div class="intro-copy compact">
+                <p class="section-kicker">Surface review</p>
+                <h2>Trace each part of the facade.</h2>
+                <p>Select a region and drag its corner points until the outline follows the exact building edges.</p>
+              </div>
+              <div class="view-rail" id="mapViews" aria-label="Property views"></div>
+              <div class="map-toolbar">
+                <span class="map-status is-draft" id="detectorStatus"><i></i> Editable starter map</span>
+                <div>
+                  <button class="map-tool is-active" id="editOutlines" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M15 5h4v4M5 15v4h4"/></svg>
+                    Edit outlines
+                  </button>
+                  <button class="map-tool" id="resetMap">Detect again</button>
+                </div>
+              </div>
+              <div class="photo-stage surface-stage">
+                <img class="project-image" src="assets/house-before.png" alt="Uploaded house exterior" />
+                <svg class="surface-overlay is-editing" id="surfaceOverlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" aria-label="Editable facade surface map"></svg>
+                <div class="detection-notice" id="detectionNotice" hidden><span aria-hidden="true"></span><strong>Mapping this photograph</strong><p>Real outlines will appear after local detection finishes.</p><button class="primary-button" id="removeRejected" hidden>Remove this photo</button></div>
+                <div class="map-help"><span>Drag</span> corner points to refine the selected region</div>
+              </div>
+              <div class="legend"><span><i class="selected"></i>Included in estimate</span><span><i></i>Excluded</span><span class="confidence">Map status <strong id="mapProgress">8 of 8 reviewed</strong></span></div>
+            </div>
+
+            <aside class="region-card">
+              <div class="card-heading"><div><p class="card-label">Mapped regions</p><h3 id="surfaceCount">8 facade elements</h3></div><span class="review-badge">Review</span></div>
+              <p class="region-instruction">Choose an element to inspect its full outline. Use the checkbox to include it in quantities and costing.</p>
+              <div class="region-list" id="regionList"></div>
+              <button class="add-region">+ Add a missing region</button>
+              <div class="measure-note"><strong>Size of the house</strong><p id="scaleNote"></p><p id="measureHint">Mark one length you know, such as the gate, to make every size more accurate.</p><form id="measureForm" hidden><label>Length in feet <input name="feet" type="number" min="0.5" step="any" required /></label><button type="submit">Save</button><button type="button" id="cancelMeasurement">Cancel</button></form><button id="addMeasurement">Mark a known length</button></div>
+            </aside>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-3">
+          <div class="materials-header">
+            <div class="intro-copy compact"><p class="section-kicker">Finish palette</p><h2>Build a practical material combination.</h2><p>Choose a surface, then a finish. The photo shows the result after a few seconds.</p></div>
+            <div class="palette-summary"><span>Palette</span><div class="swatch-stack" id="paletteSwatches"></div><strong id="paletteCount">0 finishes</strong></div>
+          </div>
+
+          <div class="design-bar"></div>
+
+          <div class="material-workbench">
+            <div class="material-preview-pane">
+              <div class="preview-toolbar"><div><p class="card-label">Live property preview</p><strong id="materialViewName">Front view</strong></div><span id="pictureState" role="status"><i></i> Choose a finish to see it here</span></div>
+              <div class="view-rail compact-views" id="materialViews" aria-label="Choose property view"></div>
+              <div class="photo-stage material-photo-stage">
+                <img id="materialPreviewImage" src="assets/house-before.png" alt="Selected property view with material preview" />
+                <svg class="finish-map" id="materialFinishOverlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Selected finishes applied to mapped surfaces"></svg>
+                <div class="active-finish-label"><span id="activeSurfaceName">Main walls</span><strong id="activeFinishName">Limestone Mist</strong></div>
+              </div>
+              <div class="outline-check" id="outlineCheck" hidden><p></p><button class="secondary-button" id="fixOutline">Correct outline</button><button class="primary-button" id="approveOutline">Outline is fine</button></div>
+            </div>
+
+            <div class="material-choice-pane">
+              <p class="card-label">1 · Choose a facade element</p>
+              <div class="surface-tabs" id="materialSurfaceTabs" role="tablist"></div>
+              <p class="card-label">2 · Apply a finish</p>
+              <div class="material-grid" id="materialGrid"></div>
+              <button class="add-region" id="suggestFinishes">Fill the other surfaces with suggested finishes</button>
+              <p class="rate-disclaimer">Preview colors are indicative. Final appearance varies with lighting, texture and product batch.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-4">
+          <div class="preview-heading">
+            <div class="intro-copy compact"><p class="section-kicker">Design preview</p><h2>Compare the existing facade with your plan.</h2><p>Drag the divider to inspect the material combination.</p></div>
+            <div class="preview-actions"><button class="primary-button" id="generateDesign">Create realistic picture</button><a class="secondary-button" id="savePicture" hidden>Save picture</a><div class="view-switch" id="previewModes" role="group" aria-label="Preview mode"><button class="is-active" data-mode="compare">Compare</button><button data-mode="full">Full preview</button><button data-mode="designs">All designs</button></div></div>
+          </div>
+          <div class="design-bar"></div>
+          <p class="render-status" id="renderStatus" role="status"></p>
+          <label class="compare-with" hidden>Compare with <select id="compareWith"></select></label>
+          <div class="comparison" id="comparison">
+            <img class="project-image before-image" src="assets/house-before.png" alt="House before renovation" />
+            <div class="after-wrap" id="afterWrap"><img class="project-image after-image" src="assets/house-before.png" alt="House with selected exterior finishes" /><svg class="finish-map comparison-finish-map" id="comparisonFinishOverlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+            <span class="image-tag before-tag">House today</span><span class="image-tag after-tag">Planned finish</span>
+            <div class="compare-line" id="compareLine"><button aria-label="Drag comparison divider">‹ ›</button></div>
+            <input class="compare-range" id="compareRange" type="range" min="0" max="100" value="52" aria-label="Before and after comparison" />
+            <div class="detection-notice render-notice" id="renderNotice" hidden><span aria-hidden="true"></span><strong>Creating your picture</strong><p>Applying each finish to the mapped surfaces of this photo.</p></div>
+          </div>
+          <div class="design-grid" id="designGrid" hidden></div>
+          <div class="design-strip">
+            <div><p class="card-label">Current palette</p><div class="selected-materials" id="selectedMaterials"><span><i style="--chip:#d8d2c6"></i>Main walls · Limestone Mist</span><span><i style="--chip:#655d50"></i>Pillars · Charcoal Slate</span><span><i style="--chip:#a65d43"></i>Balcony · Burnt Terracotta</span></div></div>
+            <button class="secondary-button" data-go="3">Edit materials</button>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-5">
+          <div class="report-head"><h1 id="reportProject"></h1><p id="reportDesign"></p></div>
+          <div class="estimate-top">
+            <div class="intro-copy compact"><p class="section-kicker">Working estimate</p><h2>A transparent budget you can discuss.</h2><p>Quantities are measured from your photo. Change any quantity or rate and the totals follow.</p></div>
+            <div class="estimate-total"><small>Estimated project total</small><strong id="grandTotal">₹0</strong><span>Materials, wastage and labour</span></div>
+          </div>
+
+          <div class="design-bar"></div>
+          <div class="report-photos"><figure><img id="beforeReport" alt="House today"><figcaption>Today</figcaption></figure><figure><img id="afterReport" alt="Planned design"><figcaption>Planned design <span id="reportPictureNote"></span></figcaption></figure></div>
+
+          <div class="estimate-grid">
+            <div class="cost-card">
+              <div class="table-toolbar"><div><p class="card-label">Cost breakdown</p><h3>Exterior finishes</h3></div><button class="secondary-button compact-button" id="resetRates">Reset changes</button></div>
+              <div class="cost-table" role="table" aria-label="Renovation cost breakdown">
+                <div class="cost-row cost-head" role="row"><span>Surface</span><span>Quantity</span><span>Rate ₹</span><span>Labour ₹</span><span>Amount</span></div>
+                <div id="costRows"></div>
+              </div>
+              <div class="subtotal-lines"><p><span>Material subtotal</span><strong id="materialSubtotal">₹0</strong></p><p><span>Wastage allowance (3–10% by material)</span><strong id="wastageTotal">₹0</strong></p><p><span>Labour & installation</span><strong id="labourTotal">₹0</strong></p></div>
+              <div class="design-totals" id="designTotals" hidden><p class="card-label">Compare designs</p><h3>Cost of each design</h3><div id="designTotalRows"></div></div>
+            </div>
+
+            <aside class="project-summary">
+              <p class="card-label">Project summary</p>
+              <div class="summary-photo"><img class="project-image" src="assets/house-before.png" alt="Planned design"><span id="summaryView"></span></div>
+              <dl><div><dt>Surface to finish</dt><dd id="summaryArea"></dd></div><div><dt>Finishes used</dt><dd id="summaryFinishes"></dd></div><div><dt>Sizes</dt><dd id="summaryScale"></dd></div></dl>
+              <label class="all-views" id="allViewsToggle" hidden><input type="checkbox" id="countAllViews"> Add up all views. Use this only when each photo shows a different side of the same house.</label>
+              <button class="primary-button full" id="downloadReport"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg> Download project report</button>
+              <p class="fine-print">This estimate is advisory. Verify dimensions, structural conditions and final rates before construction.</p>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <footer class="action-bar">
+        <button class="back-button" id="backButton" disabled>Back</button>
+        <div class="progress-copy"><span id="progressLabel">Step 1 of 5</span><div class="progress-track"><i id="progressBar"></i></div></div>
+        <button class="primary-button" id="nextButton">Review surfaces</button>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="guidanceDialog">
+    <button class="dialog-close" aria-label="Close guidance">×</button>
+    <p class="section-kicker">Prototype guide</p><h2>How to review this concept</h2>
+    <p>Use the five steps in the left navigation. Add as many property views as needed; each photo keeps its own editable map and finish choices.</p>
+    <ul><li>Add front, side and detail photos one by one or together.</li><li>Review wall, window, balcony, pillar, gate and roof outlines on every view.</li><li>Apply materials while viewing the selected photo.</li><li>Copy a design to try other finishes, then compare all designs with their costs.</li><li>Drag the before/after comparison, edit rates and print the report.</li><li>Everything is saved automatically. Choose Projects to reopen earlier work.</li></ul>
+  </dialog>
+
+  <dialog class="projects-dialog" id="projectsDialog">
+    <button class="dialog-close" aria-label="Close projects">×</button>
+    <p class="section-kicker">Your projects</p><h2>Open or start a project</h2>
+    <p>Projects are saved automatically in this browser on this computer. Clearing the browser data removes them.</p>
+    <div class="project-list" id="projectList"></div>
+    <button class="primary-button full" id="newProject">+ New project</button>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Sample property loaded</div>
+  <script src="app.js?v=7"></script>
+  <script src="projects.js?v=7"></script>
+</body>
+</html>
