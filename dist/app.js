@@ -52,8 +52,7 @@ const state = {
   rates: sampleRates()
 };
 
-const titles = ['Add property photos', 'Review each surface map', 'Apply materials to the photos', 'Compare your design', 'Review quantities & costs'];
-const nextLabels = ['Review surfaces', 'Choose materials', 'Preview design', 'View estimate', 'Finish'];
+const nextLabels = ['Check outlines', 'Choose materials', 'Compare result', 'See estimate', ''];
 const panels = [...document.querySelectorAll('.panel')];
 const steps = [...document.querySelectorAll('.step')];
 const nextButton = document.querySelector('#nextButton');
@@ -65,6 +64,13 @@ const photoInput = document.querySelector('#photoInput');
 const dropZone = document.querySelector('#dropZone');
 
 let surfaceRegions = [];
+
+const swatch = finish => `<i class="swatch" style="background-image:url(assets/materials/${finish.thumb}.jpg)"></i>`;
+
+// All picture frames follow the shape of the photo.
+function setStageShape(photo) {
+  document.documentElement.style.setProperty('--photo-aspect', photo.aspect);
+}
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
@@ -131,7 +137,7 @@ function makePhoto({ url, name, width = 1500, height = 1000, isSample = false, s
     isSample,
     sourceBlob,
     detectionStatus: 'queued',
-    detectionMessage: 'Waiting for local detection',
+    detectionMessage: 'Waiting to be checked',
     regions: [],
     looks: {},
     quantities: {},    // "surface id|unit" -> quantity typed by the user
@@ -168,8 +174,8 @@ async function addFiles(files) {
   const skippedNote = `${skipped} file${skipped === 1 ? '' : 's'} skipped: use readable JPG, PNG or WebP images under 12 MB`;
   if (!addedPhotos.length) return showToast(skippedNote);
   selectPhoto(addedPhotos.at(-1).id);
-  showToast(skipped ? skippedNote : `${addedPhotos.length} view${addedPhotos.length === 1 ? '' : 's'} added. Mapping has started`);
-  if (state.step === 1) setTimeout(() => goToStep(2), 450);
+  showToast(skipped ? skippedNote : `${addedPhotos.length} photo${addedPhotos.length === 1 ? '' : 's'} added`);
+  if (state.step === 1) setTimeout(() => state.photos.includes(addedPhotos[0]) && goToStep(2), 450);
   addedPhotos.forEach(photo => detectPhoto(photo));
 }
 
@@ -182,8 +188,8 @@ async function addSamplePhoto() {
   state.photos.push(photo);
   selectPhoto(photo.id);
   renderPhotoNavigators();
-  showToast('Sample view added — local detection started');
-  if (state.step === 1) setTimeout(() => goToStep(2), 350);
+  showToast('Example house added');
+  if (state.step === 1) setTimeout(() => state.photos.includes(photo) && goToStep(2), 350);
   detectPhoto(photo);
 }
 
@@ -247,7 +253,7 @@ async function detectPhoto(photo) {
   photo.detectionStatus = 'detecting';
   Object.keys(photo.looks).forEach(id => clearRender(photoIn(photo, id)));
   photo.quantities = {};
-  photo.detectionMessage = 'Mapping walls, openings, balconies, gates and details locally';
+  photo.detectionMessage = 'Finding walls, windows, balcony, gate and roof';
   photo.regions = [];
   photo.measures = {};
   if (photo.id === state.currentPhotoId) {
@@ -284,19 +290,17 @@ async function detectPhoto(photo) {
     await measurePhoto(photo);
     photo.detectionStatus = 'ready';
     const toCheck = photo.regions.filter(region => !isApproved(region)).length;
-    photo.detectionMessage = `${photo.regions.length} surfaces found${toCheck ? ` · ${toCheck} to check` : ''}`;
+    photo.detectionMessage = `${photo.regions.length} surfaces found${toCheck ? `, ${toCheck} to check` : ''}`;
 
     if (photo.id === state.currentPhotoId) {
       surfaceRegions = photo.regions;
       state.activeRegion = surfaceRegions[0].id;
       state.selectedSurface = surfaceRegions[0].id;
-      document.querySelector('.surface-stage').style.aspectRatio = String(photo.aspect);
-      document.querySelector('.material-photo-stage').style.aspectRatio = String(photo.aspect);
-      document.querySelector('.comparison').style.aspectRatio = String(photo.aspect);
+      setStageShape(photo);
       renderSurfaceMap();
       renderMaterialWorkspace();
       renderComparison();
-      showToast('Surface map is ready. Please look over the outlines');
+      showToast('Outlines are ready. Please look them over');
     }
   } catch (error) {
     photo.detectionStatus = rejected ? 'rejected' : 'error';
@@ -317,14 +321,12 @@ function goToStep(step) {
   steps.forEach((item, index) => {
     item.classList.toggle('is-active', index + 1 === state.step);
     item.classList.toggle('is-complete', index + 1 < state.step);
-    item.querySelector(':scope > span:first-child').textContent = index + 1 < state.step ? '✓' : index + 1;
+    item.querySelector(':scope > span:first-child').textContent = index + 1 < state.step ? '' : index + 1;
   });
-  document.querySelector('#pageTitle').textContent = titles[state.step - 1];
   document.querySelector('#progressLabel').textContent = `Step ${state.step} of 5`;
-  document.querySelector('#progressBar').style.width = `${state.step * 20}%`;
   backButton.disabled = state.step === 1;
   nextButton.textContent = nextLabels[state.step - 1];
-  nextButton.style.display = state.step === 5 ? 'none' : 'inline-flex';
+  nextButton.classList.toggle('is-last', state.step === 5);
   if (state.step === 2) renderSurfaceMap();
   if (state.step === 3) renderMaterialWorkspace();
   if (state.step === 4) renderComparison();
@@ -350,14 +352,14 @@ document.querySelector('#useSample').addEventListener('click', addSamplePhoto);
 function renderPhotoNavigators() {
   const queue = document.querySelector('#photoQueue');
   queue.hidden = !state.photos.length;
-  document.querySelector('#photoCount').textContent = `${state.photos.length} view${state.photos.length === 1 ? '' : 's'} added`;
-  const statusLabel = photo => photo.detectionStatus === 'detecting' ? 'Mapping…' : photo.detectionStatus === 'queued' ? 'Waiting…' : photo.detectionStatus === 'rejected' ? 'Not usable' : photo.detectionStatus === 'error' ? 'Review needed' : `${photo.regions.length} regions`;
-  const statusMark = photo => photo.detectionStatus === 'detecting' ? '…' : ['error', 'rejected'].includes(photo.detectionStatus) ? '!' : '✓';
+  document.querySelector('#photoCount').textContent = `${state.photos.length} photo${state.photos.length === 1 ? '' : 's'}`;
+  const statusLabel = photo => photo.detectionStatus === 'detecting' ? 'Mapping…' : photo.detectionStatus === 'queued' ? 'Waiting…' : photo.detectionStatus === 'rejected' ? 'Not usable' : photo.detectionStatus === 'error' ? 'Review needed' : `${photo.regions.length} surfaces`;
+  const statusMark = photo => ['error', 'rejected'].includes(photo.detectionStatus) ? 'is-problem' : ['queued', 'detecting'].includes(photo.detectionStatus) ? 'is-busy' : '';
   document.querySelector('#photoCards').innerHTML = state.photos.map(photo => {
     const rejected = photo.detectionStatus === 'rejected';
-    return `<div class="photo-slot"><button class="photo-card ${photo.id === state.currentPhotoId ? 'is-active' : ''} ${rejected ? 'is-rejected' : ''}" data-photo="${photo.id}"><img src="${photo.url}" alt="${photo.label}"><span><strong>${photo.label}</strong><small>${escapeHtml(photo.name)}</small></span><b>${statusLabel(photo)}</b></button><button class="photo-remove" data-remove="${photo.id}" aria-label="Remove ${photo.label}">Remove</button>${rejected ? `<p>${escapeHtml(photo.detectionMessage)}</p>` : ''}</div>`;
+    return `<div class="photo-slot"><button class="photo-card ${photo.id === state.currentPhotoId ? 'is-active' : ''} ${rejected ? 'is-rejected' : ''}" data-photo="${photo.id}"><img src="${photo.url}" alt="${photo.label}"><span><strong>${photo.label}</strong><small>${escapeHtml(photo.name)}</small><b>${statusLabel(photo)}</b></span></button><button class="photo-remove text-button" data-remove="${photo.id}" aria-label="Remove ${photo.label}">Remove</button>${rejected ? `<p>${escapeHtml(photo.detectionMessage)}</p>` : ''}</div>`;
   }).join('');
-  const viewMarkup = state.photos.map(photo => `<button class="view-thumb ${photo.id === state.currentPhotoId ? 'is-active' : ''}" data-photo="${photo.id}"><img src="${photo.url}" alt=""><span>${photo.label}</span><b>${statusMark(photo)}</b></button>`).join('') + `<label class="view-add" for="photoInput">+<span>Add view</span></label>`;
+  const viewMarkup = state.photos.map(photo => `<button class="view-thumb ${photo.id === state.currentPhotoId ? 'is-active' : ''} ${statusMark(photo)}" data-photo="${photo.id}" aria-pressed="${photo.id === state.currentPhotoId}"><img src="${photo.url}" alt="">${photo.label.replace(' view', '')}</button>`).join('') + '<label class="view-add" for="photoInput">Add photo</label>';
   document.querySelector('#mapViews').innerHTML = viewMarkup;
   document.querySelector('#materialViews').innerHTML = viewMarkup;
 }
@@ -409,9 +411,7 @@ function selectPhoto(id) {
   }
   document.querySelectorAll('.surface-stage .project-image, .before-image, .after-image, .summary-photo .project-image').forEach(image => { image.src = photo.url; });
   document.querySelector('#materialPreviewImage').src = photo.url;
-  document.querySelector('.surface-stage').style.aspectRatio = String(photo.aspect);
-  document.querySelector('.material-photo-stage').style.aspectRatio = String(photo.aspect);
-  document.querySelector('.comparison').style.aspectRatio = String(photo.aspect);
+  setStageShape(photo);
   document.querySelector('#materialViewName').textContent = photo.label;
   renderPhotoNavigators();
   stopMeasuring();
@@ -433,18 +433,19 @@ function renderSurfaceMap() {
   surfaceOverlay.innerHTML = surfaceRegions.map(region => {
     const center = polygonCenter(region.polygons[0]);
     const polygons = region.polygons.map((points, polygonIndex) => {
-      const handles = points.map((point, pointIndex) => `<circle class="region-handle" data-region="${region.id}" data-polygon="${polygonIndex}" data-point="${pointIndex}" cx="${point[0]}" cy="${point[1]}" r="9"></circle>`).join('');
+      const handles = points.map((point, pointIndex) => `<ellipse class="region-handle" data-region="${region.id}" data-polygon="${polygonIndex}" data-point="${pointIndex}" cx="${point[0]}" cy="${point[1]}" rx="7" ry="${7 * photo.aspect}"></ellipse>`).join('');
       return `<polygon data-polygon="${polygonIndex}" points="${points.map(point => point.join(',')).join(' ')}"></polygon>${handles}`;
     }).join('');
-    return `<g class="region-shape ${region.included ? '' : 'is-excluded'} ${state.activeRegion === region.id ? 'is-active' : ''}" data-region="${region.id}" style="--region-color:${region.color}">${polygons}<text class="region-label" x="${center[0]}" y="${center[1]}">${escapeHtml(region.label)}</text></g>`;
+    return `<g class="region-shape ${region.included ? '' : 'is-excluded'} ${state.activeRegion === region.id ? 'is-active' : ''}" data-region="${region.id}" style="--region-color:${region.color}">${polygons}<text class="region-label" transform="translate(${center[0]} ${center[1]}) scale(1 ${photo.aspect})">${escapeHtml(region.label)}</text></g>`;
   }).join('') + measureMarkup(photo);
   regionList.innerHTML = surfaceRegions.length
-    ? surfaceRegions.map(region => `<button class="region-item ${state.activeRegion === region.id ? 'is-active' : ''}" data-region="${region.id}"><input type="checkbox" ${region.included ? 'checked' : ''} aria-label="Include ${escapeHtml(region.label)}"><i style="--region-color:${region.color}"></i><span>${escapeHtml(region.label)}<small>${isApproved(region) ? sizeText(photo, region) : 'Please check this outline'}</small></span><b>⌖</b></button>`).join('')
-    : `<div class="region-empty"><strong>No outlines displayed</strong><span>${photo.detectionStatus === 'rejected' ? 'This photo cannot be mapped. Replace it with a clearer one.' : photo.detectionStatus === 'error' ? 'Detection did not finish. Use Detect again or add a region manually.' : 'Real outlines will appear only after local detection finishes.'}</span></div>`;
-  document.querySelector('#surfaceCount').textContent = `${surfaceRegions.length} facade elements`;
+    ? surfaceRegions.map(region => `<button class="region-item ${state.activeRegion === region.id ? 'is-active' : ''}" data-region="${region.id}"><input type="checkbox" ${region.included ? 'checked' : ''} aria-label="Include ${escapeHtml(region.label)}"><i style="--region-color:${region.color}"></i><span>${escapeHtml(region.label)}<small>${isApproved(region) ? sizeText(photo, region) : 'Please check this outline'}</small></span></button>`).join('')
+    : `<div class="region-empty"><strong>No surfaces yet</strong><span>${photo.detectionStatus === 'rejected' ? 'This photo cannot be mapped. Replace it with a clearer one.' : photo.detectionStatus === 'error' ? 'Choose Detect again, or add a surface yourself.' : 'The surfaces appear here when the photo has been checked.'}</span></div>`;
+  document.querySelector('#surfaceCount').textContent = surfaceRegions.length ? `${surfaceRegions.length} surfaces` : 'Surfaces';
   const approved = surfaceRegions.filter(isApproved).length;
   document.querySelector('#scaleNote').textContent = photo.scale ? `${scaleNotes[photo.scale.source]}.` : '';
-  document.querySelector('#mapProgress').textContent = surfaceRegions.length ? `${approved} of ${surfaceRegions.length} ready` : 'Waiting for detected surfaces';
+  document.querySelector('#mapProgress').textContent = surfaceRegions.length ? approved === surfaceRegions.length ? 'All checked' : `${surfaceRegions.length - approved} to check` : '';
+  document.querySelector('#mapProgress').className = `badge ${approved === surfaceRegions.length ? 'is-done' : ''}`;
   const detectorStatus = document.querySelector('#detectorStatus');
   detectorStatus.className = `map-status is-${photo.detectionStatus}`;
   detectorStatus.innerHTML = `<i></i> ${photo.detectionStatus === 'rejected' ? 'Photo not usable' : escapeHtml(photo.detectionMessage)}`;
@@ -454,9 +455,9 @@ function renderSurfaceMap() {
   const rejectedPhoto = photo.detectionStatus === 'rejected';
   notice.classList.toggle('is-error', rejectedPhoto || photo.detectionStatus === 'error');
   document.querySelector('#removeRejected').hidden = !rejectedPhoto;
-  notice.querySelector('strong').textContent = waiting ? 'Mapping this photograph' : rejectedPhoto ? 'Please use a better photo' : 'No automatic map is being shown';
+  notice.querySelector('strong').textContent = waiting ? 'Finding the surfaces' : rejectedPhoto ? 'Please use a better photo' : 'The surfaces could not be found';
   notice.querySelector('p').textContent = waiting
-    ? 'The local detector is finding the actual facade surfaces. The photograph remains unmarked until it finishes.'
+    ? 'This takes a few seconds. The outlines appear when it is done.'
     : photo.detectionMessage;
   document.querySelector('#editOutlines').disabled = !surfaceRegions.length;
   document.querySelector('.add-region').disabled = waiting || rejectedPhoto;
@@ -548,7 +549,7 @@ function measureMarkup(photo) {
   const points = state.measuring?.points || (photo.scale?.source === 'measured' ? photo.scale.points : []);
   if (!points.length) return '';
   const line = points.length === 2 ? `<line class="measure-line" x1="${points[0][0]}" y1="${points[0][1]}" x2="${points[1][0]}" y2="${points[1][1]}"></line>` : '';
-  return line + points.map(point => `<circle class="measure-point" cx="${point[0]}" cy="${point[1]}" r="6"></circle>`).join('');
+  return line + points.map(point => `<ellipse class="measure-point" cx="${point[0]}" cy="${point[1]}" rx="6" ry="${6 * photo.aspect}"></ellipse>`).join('');
 }
 
 function addMeasurePoint(event) {
@@ -589,7 +590,7 @@ measureForm.addEventListener('submit', event => {
 document.querySelector('.add-region').addEventListener('click', () => {
   const photo = currentPhoto();
   if (!photo) return;
-  const label = prompt('Name the missing region (for example, side wall):');
+  const label = prompt('Name of the missing surface, for example side wall:');
   if (!label) return;
   const id = `custom-${Date.now()}`;
   photo.regions.push({ id, label, color: '#9a6f51', included: true, reviewed: true, polygons: [[[380,380],[620,380],[620,620],[380,620]]] });
@@ -597,7 +598,7 @@ document.querySelector('.add-region').addEventListener('click', () => {
   state.activeRegion = id;
   renderSurfaceMap();
   measurePhoto(photo).then(renderSurfaceMap);
-  showToast('New region added. Drag its corners into place');
+  showToast('Surface added. Drag its points into place');
 });
 
 function patternMarkup(id, finish) {
@@ -629,12 +630,15 @@ function renderSurfaceTabs() {
   const usable = photo.regions.filter(region => region.included);
   if (usable.length && !usable.some(region => region.id === state.selectedSurface)) state.selectedSurface = usable[0].id;
   const region = usable.find(item => item.id === state.selectedSurface);
-  const mark = item => !isApproved(item) ? ' <i class="tab-check">check</i>' : photo.assignments[item.id] ? ' ✓' : '';
-  document.querySelector('#materialSurfaceTabs').innerHTML = usable.map(item => `<button class="${item === region ? 'is-active' : ''}" data-surface="${item.id}">${escapeHtml(item.label)}${mark(item)}</button>`).join('');
+  const mark = item => {
+    const finish = finishByName[photo.assignments[item.id]];
+    return !isApproved(item) ? '<em class="badge">check</em>' : finish ? swatch(finish) : '';
+  };
+  document.querySelector('#materialSurfaceTabs').innerHTML = usable.map(item => `<button class="${item === region ? 'is-active' : ''}" data-surface="${item.id}" aria-pressed="${item === region}"><span>${escapeHtml(item.label)}</span>${mark(item)}</button>`).join('');
 
   const chosen = region && photo.assignments[region.id];
   const options = region ? (allowedFinishes[region.id] || claddings).map(name => finishByName[name]) : [];
-  materialGrid.innerHTML = options.map(item => `<button class="material ${item.name === chosen ? 'is-selected' : ''}" data-material="${item.name}" aria-pressed="${item.name === chosen}"><span class="material-thumb ${item.thumb}"></span><span><small>${item.type}</small><strong>${item.label}</strong><em>₹${state.rates[item.name].rate.toLocaleString('en-IN')} / ${item.unit}</em></span><b>✓</b></button>`).join('')
+  materialGrid.innerHTML = options.map(item => `<button class="material ${item.name === chosen ? 'is-selected' : ''}" data-material="${item.name}" aria-pressed="${item.name === chosen}"><img src="assets/materials/${item.thumb}.jpg" alt=""><strong>${item.label}</strong><small>${item.type}</small><em>₹${state.rates[item.name].rate.toLocaleString('en-IN')} per ${item.unit}</em></button>`).join('')
     + (region ? `<button class="keep-original ${chosen ? '' : 'is-selected'}" data-material="">Keep the original look</button>` : '');
 
   document.querySelector('#activeSurfaceName').textContent = region?.label || 'Surface';
@@ -696,7 +700,7 @@ function renderMaterialWorkspace() {
   renderFinishMap('materialFinishOverlay', true);
   renderAssignments();
   const stateLabel = document.querySelector('#pictureState');
-  stateLabel.className = photo.renderError ? 'is-error' : photo.rendering ? 'is-busy' : '';
+  stateLabel.className = `picture-state ${photo.renderError ? 'is-error' : photo.rendering ? 'is-busy' : ''}`;
   stateLabel.innerHTML = `<i></i> ${escapeHtml(photo.renderError || (photo.rendering ? 'Updating the picture…' : photo.render && !isOutdated(photo) ? 'Picture is up to date' : 'Choose a finish to see it here'))}`;
 }
 
@@ -706,10 +710,10 @@ function renderAssignments() {
   const chosen = photo.regions.filter(region => region.included && photo.assignments[region.id]);
   document.querySelector('#selectedMaterials').innerHTML = chosen.map(region => {
     const finish = finishByName[photo.assignments[region.id]];
-    return `<span><i style="--chip:${finish.color}"></i>${escapeHtml(region.label)} · ${finish.label}</span>`;
-  }).join('') || '<span>No finishes chosen yet</span>';
+    return `<div>${swatch(finish)}<span><b>${escapeHtml(region.label)}</b>${finish.label}</span></div>`;
+  }).join('') || '<p class="hint">No finishes chosen yet</p>';
   const used = [...new Set(chosen.map(region => photo.assignments[region.id]))];
-  document.querySelector('#paletteSwatches').innerHTML = used.map(name => `<i style="--swatch:${finishByName[name].color}"></i>`).join('');
+  document.querySelector('#paletteSwatches').innerHTML = used.map(name => swatch(finishByName[name])).join('');
   document.querySelector('#paletteCount').textContent = used.length === 1 ? '1 finish' : `${used.length} finishes`;
 }
 
@@ -773,6 +777,9 @@ function renderComparison() {
   const unchecked = photo.regions.filter(region => region.included && photo.assignments[region.id] && !isApproved(region));
   button.disabled = busy || !ready || photo.detectionStatus === 'detecting';
   button.textContent = photo.rendering ? 'Creating picture…' : !picture ? 'Create realistic picture' : outdated ? 'Update picture' : 'Try another version';
+  const upToDate = Boolean(picture) && !outdated;
+  button.classList.toggle('primary-button', !upToDate);
+  button.classList.toggle('secondary-button', upToDate);
   document.querySelector('#renderNotice').hidden = !photo.rendering;
   const save = document.querySelector('#savePicture');
   save.hidden = !picture || photo.rendering;
@@ -880,7 +887,7 @@ function renderPreviewMode() {
     button.classList.toggle('is-active', button.dataset.mode === state.previewMode);
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.previewMode));
   });
-  ['#comparison', '#generateDesign', '#renderStatus', '#savePicture'].forEach(id => document.querySelector(id).classList.toggle('is-away', grid));
+  document.querySelector('#previewLayout').classList.toggle('is-away', grid);
   document.querySelector('#designGrid').hidden = !grid;
 }
 
@@ -922,13 +929,14 @@ function finishesUsed(photo) {
 }
 
 function finishChips(photo) {
-  return finishesUsed(photo).map(finish => `<span><i style="--chip:${finish.color}"></i>${finish.label}</span>`).join('') || '<span>No finishes chosen yet</span>';
+  const used = finishesUsed(photo);
+  return used.length ? `<span class="swatch-stack">${used.map(swatch).join('')}</span><span>${used.map(finish => finish.label).join(', ')}</span>` : '<span>No finishes chosen yet</span>';
 }
 
 function renderDesignBar() {
   const copyable = Boolean(state.photos.length);
   const markup = `<div class="design-tabs" role="group" aria-label="Designs of this house">${state.designs.map(design => `<button class="${design.id === state.designId ? 'is-active' : ''}" data-design="${design.id}" aria-pressed="${design.id === state.designId}">${escapeHtml(design.name)}</button>`).join('')}</div>
-    <div class="design-actions"><button data-action="copy" ${copyable ? '' : 'disabled'}>+ Copy this design</button><button data-action="blank">+ New design</button><button data-action="rename">Rename</button>${state.designs.length > 1 ? '<button data-action="delete">Delete</button>' : ''}</div>`;
+    <div class="design-actions"><button data-action="copy" ${copyable ? '' : 'disabled'}>Copy this design</button><button data-action="blank">New design</button><button data-action="rename">Rename</button>${state.designs.length > 1 ? '<button data-action="delete">Delete</button>' : ''}</div>`;
   document.querySelectorAll('.design-bar').forEach(bar => { bar.innerHTML = markup; });
 }
 
@@ -1010,7 +1018,7 @@ function renderDesignGrid() {
     const note = view.renderError || (view.rendering ? 'Creating the picture…' : view.pictureWanted ? 'Waiting for its turn…' : !paintable ? 'Choose finishes to see this design' : !view.render ? 'No picture yet' : stale ? 'Changed since this picture was made' : '');
     return `<article class="design-card ${design.id === state.designId ? 'is-active' : ''}"><img class="${view.render ? '' : 'is-plain'}" src="${view.render?.url || photo.url}" alt="${escapeHtml(design.name)}" ${ratio}>
       <div><h3>${escapeHtml(design.name)}</h3><strong>${formatCurrency(designTotal(design.id))}</strong></div>
-      <div class="selected-materials">${finishChips(view)}</div>${note ? `<p class="design-note">${escapeHtml(note)}</p>` : ''}
+      <div class="finish-chips">${finishChips(view)}</div>${note ? `<p class="design-note">${escapeHtml(note)}</p>` : ''}
       <div class="design-card-actions"><button class="secondary-button" data-open="${design.id}">${design.id === state.designId ? 'View' : 'Open'}</button>${stale && !view.rendering && !view.pictureWanted ? `<button class="secondary-button" data-create="${design.id}">${busy ? 'Create next' : 'Create picture'}</button>` : ''}</div></article>`;
   }).join('');
 }
@@ -1038,7 +1046,7 @@ function renderDesignTotals() {
     const total = designTotal(design.id);
     const gap = total - current;
     const difference = design.id === state.designId ? 'This design' : Math.round(gap) === 0 ? 'Same cost' : `${formatCurrency(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}`;
-    return `<div class="design-total-row"><b>${escapeHtml(design.name)}</b><span class="selected-materials">${finishChips(photoIn(photo, design.id))}</span><small>${difference}</small><strong>${formatCurrency(total)}</strong></div>`;
+    return `<div class="design-total-row"><b>${escapeHtml(design.name)}</b><span class="finish-chips">${finishChips(photoIn(photo, design.id))}</span><small>${difference}</small><strong>${formatCurrency(total)}</strong></div>`;
   }).join('');
 }
 
@@ -1050,18 +1058,19 @@ function renderEstimate() {
   document.querySelector('#reportDesign').textContent = `${currentDesign().name} · ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`;
   const lines = estimateLines();
   costRows.innerHTML = lines.map((line, index) => {
-    const view = state.countAllViews ? `${line.photo.label} · ` : '';
-    const note = (line.region.id === 'windows-doors' ? ' · frames and doors only' : '') + (isApproved(line.region) ? '' : ' · outline not checked yet');
+    const view = state.countAllViews ? `${line.photo.label}, ` : '';
+    const note = (line.region.id === 'windows-doors' ? ', frames and doors only' : '') + (isApproved(line.region) ? '' : ', outline not checked yet');
     const field = (name, value, label) => `<input type="number" min="0" step="any" data-line="${index}" data-field="${name}" value="${value}" aria-label="${label} for ${escapeHtml(line.region.label)}">`;
-    return `<div class="cost-row" role="row"><span><i style="--chip:${line.finish.color}"></i><b>${escapeHtml(line.region.label)}</b><small>${view}${line.finish.name}, ${line.finish.label}${note}</small></span>
-      <span>${field('quantity', line.quantity, 'Quantity')}<small>${line.finish.unit}${line.typed ? ' · typed' : ''}</small><small data-out="order">${line.order}</small></span>
-      <span>${field('rate', line.rates.rate, 'Material rate')}<small>material</small></span>
-      <span>${field('labour', line.rates.labour, 'Labour rate')}<small>labour</small></span>
+    return `<div class="cost-row" role="row"><span class="cost-name">${swatch(line.finish)}<span><b>${escapeHtml(line.region.label)}</b><small>${view}${line.finish.label}${note}</small></span></span>
+      <label class="cost-field ${line.typed ? 'is-typed' : ''}" data-label="Quantity">${field('quantity', line.quantity, 'Quantity')}<em>${line.finish.unit === 'running ft' ? 'ft' : line.finish.unit}</em></label>
+      <span class="cost-order" data-out="order" data-label="To buy">${line.order}</span>
+      <label class="cost-field" data-label="Material ₹">${field('rate', line.rates.rate, 'Material rate')}</label>
+      <label class="cost-field" data-label="Labour ₹">${field('labour', line.rates.labour, 'Labour rate')}</label>
       <strong data-out="total"></strong></div>`;
   }).join('') || '<p class="cost-empty">Choose finishes on the Materials step to see quantities and costs.</p>';
   updateTotals(lines);
 
-  document.querySelector('#summaryView').textContent = state.countAllViews ? `${state.photos.length} views` : photo.label;
+  document.querySelector('#summaryView').textContent = state.countAllViews ? `${state.photos.length} photos` : photo.label;
   document.querySelector('#beforeReport').src = photo.url;
   document.querySelector('#afterReport').src = photo.render?.url || photo.url;
   document.querySelector('.summary-photo .project-image').src = photo.render?.url || photo.url;
@@ -1083,6 +1092,10 @@ function updateTotals(lines) {
   document.querySelector('#wastageTotal').textContent = formatCurrency(sum('waste'));
   document.querySelector('#labourTotal').textContent = formatCurrency(sum('labour'));
   document.querySelector('#grandTotal').textContent = formatCurrency(sum('material') + sum('waste') + sum('labour'));
+  const total = sum('material') + sum('waste') + sum('labour');
+  ['material', 'waste', 'labour'].forEach((key, index) => {
+    document.querySelector('#costSplit').children[index].style.width = `${total ? sum(key) / total * 100 : 0}%`;
+  });
   const area = lines.filter(line => line.finish.unit === 'sq ft').reduce((total, line) => total + line.quantity, 0);
   document.querySelector('#summaryArea').textContent = `${Math.round(area).toLocaleString('en-IN')} sq ft`;
   document.querySelector('#summaryFinishes').textContent = new Set(lines.map(line => line.finish.name)).size;

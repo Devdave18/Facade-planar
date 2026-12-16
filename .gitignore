@@ -1,0 +1,13 @@
+# Private: holds the Hugging Face token and the downloaded model
+.model-cache/
+.env
+
+# Made on each computer
+.venv*/
+__pycache__/
+*.log
+/vendor/sam3/build/
+*.egg-info/
+
+.openai/
+.DS_Store

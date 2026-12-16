@@ -6,15 +6,26 @@ Upload a photo of a house. The app finds the walls, windows, balcony, gate and o
 
 ![The house today next to the planned design](docs/screenshots/4-before-after.jpg)
 
-**Contents:** [Walkthrough](#walkthrough) · [Set up](#set-up) · [Run](#run) · [Check that it works](#check-that-it-works) · [Problems and fixes](#problems-and-fixes) · [How it is built](#how-it-is-built) · [Estimation method](#estimation-method) · [Limitations](#limitations)
+**Contents:** [Workflow](#workflow) · [Walkthrough](#walkthrough) · [Set up](#set-up) · [Run](#run) · [Check that it works](#check-that-it-works) · [Problems and fixes](#problems-and-fixes) · [How it is built](#how-it-is-built) · [Estimation method](#estimation-method) · [Limitations](#limitations)
 
 No suitable computer at hand? The walkthrough below and the [example report (PDF)](docs/example-report.pdf) show the full result.
+
+| Document | What it covers |
+|---|---|
+| [Workflow](docs/WORKFLOW.md) | The user's path step by step, and what happens when something goes wrong |
+| [Architecture](docs/ARCHITECTURE.md) | The parts, how they work together and why |
+| [Estimation method](docs/ESTIMATION.md) | Sizes, quantities and cost, with a worked example |
+| [Example report (PDF)](docs/example-report.pdf) | What the homeowner takes to a contractor |
+
+## Workflow
+
+![Workflow from start page to report](docs/workflow.svg)
 
 ## Walkthrough
 
 ### 1. Add a photo
 
-Add one or more photos, or choose **Use sample** to try the app without your own photo.
+Add one or more photos, or choose **Use example** to try the app without your own photo.
 
 ![Add a property photo](docs/screenshots/1-add-photo.jpg)
 
@@ -24,7 +35,7 @@ A photo that is too blurry, dark, bright or small is turned away with advice on 
 
 ### 2. Check the surfaces
 
-The app outlines each surface and estimates its size. Drag the corner points to correct an outline. Use the checkbox to leave a surface out. For more accurate sizes, choose **Mark a known length**, for example the width of the gate.
+The app outlines each surface and estimates its size. Drag the corner points to correct an outline. Untick a surface to leave it out. For more accurate sizes, choose **Mark a known length**, for example the width of the gate.
 
 ![Detected surfaces with sizes](docs/screenshots/2-surface-map.jpg)
 
@@ -42,13 +53,17 @@ Drag the divider to compare the new look with the house today (picture at the to
 
 ### 5. Review the cost and download the report
 
-Every quantity and rate can be changed, and the totals follow. **Download project report** opens the print window. Choose *Save as PDF* there.
+Every quantity and rate can be changed, and the totals follow. **Download report** opens the print window. Choose *Save as PDF* there.
 
 ![Quantities, rates and totals](docs/screenshots/6-estimate.jpg)
 
 ### Reopen a project later
 
-Projects are saved automatically in the browser. Choose **Projects** to open, start or delete one.
+Projects are saved automatically in the browser. Select **Facade Planner** at the top left to return to the start page, where saved projects are listed below the upload area.
+
+![Start page with a saved project](docs/screenshots/10-start-page.jpg)
+
+**Projects** in the header opens the same list from any step.
 
 ![Saved projects](docs/screenshots/7-projects.jpg)
 
@@ -144,7 +159,7 @@ To use another port: `PORT=8080 ./run-local.sh`
 ## Check that it works
 
 1. Open <http://127.0.0.1:4173/api/health>. `model_access`, `engine` and `model` should all be `true`. `model_access` only shows that a token is saved, not that access was granted. `loaded` becomes `true` after the first photo.
-2. In the app, choose **Use sample**. Outlines appear after a few seconds, or after the 3.3 GB download the first time.
+2. In the app, choose **Use example**. Outlines appear after a few seconds, or after the 3.3 GB download the first time.
 3. On the Materials step, choose a finish for the main walls. The new picture appears in about 10 to 30 seconds.
 
 ## Problems and fixes
@@ -152,7 +167,7 @@ To use another port: `PORT=8080 ./run-local.sh`
 | What you see | What to do |
 |---|---|
 | `ensurepip is not available` during setup | Install `python3.12-venv`, delete the half-made `.venv` folder and repeat the step |
-| "No automatic map is being shown" with a message about access | Finish step 4 of the set up. Access must be granted to the same account as the token |
+| "The surfaces could not be found" with a message about access | Finish step 4 of the set up. Access must be granted to the same account as the token |
 | Surfaces are found, but pictures are not created | Open `/api/health`. If `engine` is `false`, look in `../image-engine/engine.log`. If `model` is `false`, check the file names and folders from step 3 |
 | "The GPU ran out of memory" | Close games and other programs that use the graphics card, then try again |
 | `address already in use` | The app is already running, or use another `PORT` |
@@ -161,94 +176,20 @@ To use another port: `PORT=8080 ./run-local.sh`
 
 ## How it is built
 
-```text
-Browser (dist/)                  pages, outlines, costs, saved projects
-   |
-   |  photo, outlines, finishes
-   v
-Local service (local_service/)   photo check, surface detection, sizes
-   |   detection: SAM 3.1
-   |
-   |  masked close-up of one surface at a time
-   v
-Image engine (../image-engine)   ComfyUI with FLUX.2 klein 4B
-```
+![Architecture: browser, local service, image engine](docs/architecture.svg)
 
-| File | What it does |
-|---|---|
-| `dist/app.js` | The five steps, material catalogue and cost calculation |
-| `dist/projects.js` | Saves and opens projects |
-| `local_service/app.py` | Web service: `/api/detect`, `/api/measure`, `/api/render`, `/api/health` |
-| `local_service/photo_check.py` | Turns away unusable photos |
-| `local_service/detector.py` | Finds the surfaces and the scale of the house |
-| `local_service/renderer.py` | Makes the realistic picture |
+The browser shows the five steps, calculates costs and stores projects. The local service checks photos, finds the surfaces with SAM 3.1 and measures them. The image engine, ComfyUI with FLUX.2 klein 4B, refinishes one surface at a time, and only the outlined pixels are placed back on the photo.
 
-Several people can use the app at the same time. Each browser keeps its own projects, while detection and pictures share the graphics card and are done one after another.
-
-### Realistic pictures
-
-The app sends the photo, the mapped surfaces and the chosen finishes to a local ComfyUI server (`../image-engine`, port 8188).
-
-1. Overlapping surfaces are separated, so a wall finish never covers a window, gate or pillar.
-2. Only surfaces with a chosen finish are painted. If the detector was unsure about an outline, the user confirms or corrects it first.
-3. Each surface is one masked edit pass on a close-up of the photo with FLUX.2 klein 4B (Apache 2.0, 4 steps). Finished surfaces are remembered, so changing one material redoes only that surface.
-4. The finish color is adjusted toward the catalog color, keeping shadows and texture.
-5. Only the mapped pixels are placed back on the full-size photo. Everything else stays original.
-
-Detected surfaces use their exact detected shape. Dragging an outline point changes only that part of the shape.
-
-Model files live in `~/ComfyUI-Shared/models` (about 12.5 GB): `diffusion_models/flux-2-klein-4b-fp8.safetensors`, `text_encoders/qwen_3_4b.safetensors`, `vae/flux2-vae.safetensors`.
-
-To view or edit the workflow, open <http://127.0.0.1:8188> and load **Facade finish** from Workflows. It is a two-surface example; the app builds its own version in `local_service/renderer.py`, so edits in ComfyUI do not change the app.
-
-### Saved projects
-
-Projects are saved automatically in the browser (IndexedDB) after every change: photos, outlines, sizes, designs, rates and finished pictures. **Projects** in the header opens, starts and deletes them. The last project opens by itself after a reload.
-
-- Projects belong to one browser on one computer. They are not shared between browsers, and clearing the browser data deletes them.
-- If the same project is changed in two tabs, the older tab stops saving and asks for a reload, so nothing is overwritten.
-
-### Several designs
-
-Photos, outlines, sizes and rates are shared by all designs of a project. Finishes and pictures belong to one design. **Copy this design** is the quickest way to try one change. **All designs** on the Design preview step shows every picture with its total, and the Estimate step and report list the cost of each design.
-
-### Photo check
-
-`local_service/photo_check.py` runs before mapping. A photo is turned away when it is:
-
-| Problem | Limit |
-|---|---|
-| Too small | below 640 px on the long side or 400 px on the short side |
-| Too dark | brightest 5% below 60 of 255, or average below 24 |
-| Too bright | more than 60% of the photo is pure white |
-| Too blurry | sharpness below 0.4 (normal photos score 5 and more) |
-
-Sharpness is the remaining fine detail relative to contrast, measured in four directions so that camera shake is found too. The limits were set with six house photos and blurred, shaken, darkened and shrunk copies of them. They reject only very poor photos; slightly soft ones pass.
+[Architecture](docs/ARCHITECTURE.md) covers the files, requests, picture making, saving, photo check limits and the reasons behind the main decisions.
 
 ## Estimation method
 
-**Size.** The app needs to know how many feet one pixel covers. It uses the first reference available:
+1. **Scale:** a length you mark, or else the usual size of a door, window or gate in the photo.
+2. **Area:** the visible part of each surface, without openings and overlaps. Railings are measured by length.
+3. **Quantity to buy:** area plus 3 to 10% wastage, converted to litres, tiles, bags or sheets.
+4. **Cost:** quantity × material rate, plus wastage, plus labour. The rates are samples, and every one can be changed.
 
-1. A length the user marks on the photo (most accurate)
-2. A detected door: 7 ft high, or 3.3 ft wide when its lower part is hidden
-3. Detected windows: 4.5 ft high
-4. The gate (6 ft high) combined with a 35 ft house width, or the house width alone. This is a rough guess and the app says so.
-
-**Area.** Visible pixels of the surface × (feet per pixel)². Openings and overlapping parts are already removed. Railings use their length in running feet. For windows and doors, 30% of the opening is counted, because only frames and door leaves are refinished.
-
-**Quantity to buy.** Area plus wastage, then converted:
-
-| Finish | Wastage | Conversion |
-|---|---|---|
-| Paint | 5% | 2 coats, 100 sq ft per litre per coat |
-| Texture | 5% | 0.19 kg per sq ft, 25 kg bags |
-| Slate | 10% | sq ft |
-| Terracotta tiles | 10% | 12 × 6 in tiles |
-| Porcelain tiles | 10% | 4 × 2 ft tiles |
-| Metal panels | 8% | 8 × 4 ft sheets; gates and frames in sq ft |
-| Railings | 3% | running ft; glass in 4 ft panels |
-
-**Cost.** Quantity × material rate, plus wastage on the material, plus quantity × labour rate. The rates are sample planning values, not supplier quotes. Every quantity and rate can be changed on the Estimate step.
+[Estimation method](docs/ESTIMATION.md) has the full rules, rates and a worked example.
 
 ## Limitations
 
@@ -277,5 +218,9 @@ Photos in the screenshots and the example report, from Wikimedia Commons:
 
 - Curved brick house: [Evan Lovely](https://commons.wikimedia.org/wiki/File:Modern_residential_architecture_with_curved_design_and_exposed_brick_in_Mysore,_India.jpg), CC BY 2.0. Shown with changed finishes.
 - House with boundary wall: [Timothy A. Gonsalves](https://commons.wikimedia.org/wiki/File:Modern_House_Eraviputhenthurai_Mar24_A7C_10223.jpg), CC BY-SA 4.0. Blurred on purpose.
+
+The material samples and the planned view of the example house were made with the same picture model.
+
+Font: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License (`dist/assets/fonts/OFL.txt`).
 
 Software and models: [SAM 3.1](https://huggingface.co/facebook/sam3.1) (SAM License), [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) (Apache 2.0), [ComfyUI](https://github.com/comfyanonymous/ComfyUI) (GPL-3.0).

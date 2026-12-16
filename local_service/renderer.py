@@ -329,7 +329,7 @@ class FacadeRenderer:
         masks = build_masks(all_surfaces, canvas.size)
         missing_area = [job.label for job in jobs if job.id not in masks]
         if missing_area:
-            raise RendererError(f"No visible area is outlined for: {', '.join(missing_area)}. Check the outline on the Surface map step.")
+            raise RendererError(f"No visible area is outlined for: {', '.join(missing_area)}. Check the outline on the Outlines step.")
 
         photo_hash = hashlib.sha1(canvas.tobytes()).hexdigest()
         layers = []

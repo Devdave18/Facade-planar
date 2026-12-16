@@ -138,6 +138,13 @@ function showProject(step) {
   goToStep(step);
 }
 
+// Saves the open project before it is closed. Asks first if it could not be saved.
+async function canLeaveProject() {
+  await saveNow();
+  const unsaved = state.photos.length && document.querySelector('#saveState').classList.contains('is-error');
+  return !unsaved || confirm('This project could not be saved. Leave it and lose the changes?');
+}
+
 function startProject() {
   state.photos.forEach(forgetPictures);
   const design = { id: newId('design'), name: 'Design A' };
@@ -146,6 +153,14 @@ function startProject() {
   localStorage.removeItem(LAST_PROJECT);
   showSaveState('Nothing to save yet');
   showProject(1);
+}
+
+// The start page: an empty project, with the saved ones listed below the upload area.
+async function goHome() {
+  if (!ready || !await canLeaveProject()) return;
+  if (state.photos.length || state.project.saved) startProject();
+  else goToStep(1);
+  await listProjects();
 }
 
 async function openProject(id) {
@@ -195,23 +210,24 @@ let thumbnails = [];
 async function listProjects() {
   thumbnails.forEach(url => URL.revokeObjectURL(url));
   thumbnails = [];
-  const box = document.querySelector('#projectList');
+  const show = markup => document.querySelectorAll('.project-list').forEach(box => { box.innerHTML = markup; });
   if (!database) {
-    box.innerHTML = '<p class="project-empty">This browser does not allow storage, so projects cannot be kept.</p>';
+    show('<p class="project-empty">This browser does not allow storage, so projects cannot be kept.</p>');
     return;
   }
   const transaction = database.transaction(['projects', 'files']);
   const projects = (await result(transaction.objectStore('projects').getAll())).sort((a, b) => b.updated - a.updated);
   const covers = await Promise.all(projects.map(project => project.photos[0] && result(transaction.objectStore('files').get(`${project.id}/${project.photos[0].id}/source`))));
   const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
-  box.innerHTML = projects.map((project, index) => {
+  document.querySelector('#homeProjects').hidden = !projects.length;
+  show(projects.map((project, index) => {
     const cover = covers[index] ? URL.createObjectURL(covers[index]) : '';
     if (cover) thumbnails.push(cover);
     const open = project.id === state.project.id;
     const date = new Date(project.updated).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     return `<div class="project-item ${open ? 'is-active' : ''}">${cover ? `<img src="${cover}" alt="">` : '<i></i>'}<div><strong>${escapeHtml(project.name)}</strong><small>${count(project.photos.length, 'photo')} · ${count(project.designs.length, 'design')} · ${date}</small></div>
       <button class="secondary-button" data-open-project="${project.id}" ${open ? 'disabled' : ''}>${open ? 'Open now' : 'Open'}</button><button class="text-button" data-delete-project="${project.id}" aria-label="Delete ${escapeHtml(project.name)}">Delete</button></div>`;
-  }).join('') || '<p class="project-empty">No saved projects yet. A project is saved as soon as you add a photo.</p>';
+  }).join('') || '<p class="project-empty">No saved projects yet. A project is saved as soon as you add a photo.</p>');
 }
 
 document.querySelector('#projectsButton').addEventListener('click', async () => {
@@ -220,11 +236,13 @@ document.querySelector('#projectsButton').addEventListener('click', async () => 
   projectsDialog.showModal();
 });
 document.querySelector('#newProject').addEventListener('click', async () => {
-  await saveNow();
+  if (!await canLeaveProject()) return;
   startProject();
   projectsDialog.close();
+  await listProjects();
 });
-document.querySelector('#projectList').addEventListener('click', async event => {
+document.querySelector('#homeButton').addEventListener('click', goHome);
+document.querySelectorAll('.project-list').forEach(box => box.addEventListener('click', async event => {
   const { openProject: open, deleteProject: remove } = event.target.dataset;
   try {
     if (open) {
@@ -239,13 +257,13 @@ document.querySelector('#projectList').addEventListener('click', async event => 
   } catch (error) {
     showToast(error.message);
   }
-});
+}));
 projectName.addEventListener('input', () => { state.project.name = projectName.value.trim() || 'Untitled project'; });
 projectName.addEventListener('change', () => { projectName.value = state.project.name; renderEstimate(); });
 
 // On a shared link the photos do travel to the server, so the privacy note must say so.
 if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
-  document.querySelector('#privacyNote').innerHTML = '<strong>Your projects stay in your browser.</strong><br>Photos are sent to the server only to map and picture them, and are not kept there.';
+  document.querySelector('#privacyNote').innerHTML = '<strong>Your projects stay in your browser.</strong> Photos are sent to the server only to map and picture them, and are not kept there.';
 }
 
 (async () => {
@@ -255,6 +273,7 @@ if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
     database = await openDatabase();
     const last = localStorage.getItem(LAST_PROJECT);
     if (last) await openProject(last);
+    else await listProjects();
   } catch (error) {
     if (!database) showSaveState('Not saved: this browser does not allow storage', 'is-error');
     else localStorage.removeItem(LAST_PROJECT);
